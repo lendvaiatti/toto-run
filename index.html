@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Totó Run - 16-bit Endless Runner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Press Start 2P', monospace;
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            touch-action: none;
+        }
+
+        #hudOverlay {
+            padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+            padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+            padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
+        }
+
+        #controlsOverlay {
+            padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+            padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+            padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+        }
+
+        @media (min-width: 640px) {
+            #hudOverlay {
+                padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
+                padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+                padding-left: calc(1.25rem + env(safe-area-inset-left, 0px));
+            }
+
+            #controlsOverlay {
+                padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+                padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+                padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+            }
+        }
+
+        .pixel-panel {
+            background: rgba(15, 23, 42, 0.92);
+            border: 4px solid #f4f4f4;
+            border-radius: 12px;
+            box-shadow: 0 10px 0 #020617, 0 18px 40px rgba(0, 0, 0, 0.65);
+        }
+
+        .pixel-btn {
+            font-family: 'Press Start 2P', monospace;
+            background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+            color: #ffffff;
+            border: 4px solid #f8fafc;
+            border-radius: 10px;
+            box-shadow: 0 6px 0 #14532d, 0 10px 20px rgba(0, 0, 0, 0.45);
+            text-shadow: 2px 2px 0 #052e16;
+            transition: transform 0.08s ease, filter 0.12s ease;
+        }
+
+        .pixel-btn:hover {
+            filter: brightness(1.08);
+        }
+
+        .pixel-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #14532d;
+        }
+
+        .powerup-bar-wrap {
+            width: 140px;
+            height: 12px;
+            background: #0f172a;
+            border: 2px solid #f8fafc;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .powerup-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ffea00, #ff8800);
+            transition: width 0.05s linear;
+        }
+
+        .action-btn {
+            font-family: 'Press Start 2P', monospace;
+            border: 4px solid #1a1c2c;
+            border-radius: 12px;
+            transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.08s ease, opacity 0.15s ease;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .jump-btn {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            color: #ffffff;
+            box-shadow: 0 6px 0 #075985, 0 10px 20px rgba(0,0,0,0.45), inset 0 3px 0 #bae6fd;
+            text-shadow: 2px 2px 0 #0c4a6e;
+        }
+
+        .jump-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #075985, 0 4px 10px rgba(0,0,0,0.45);
+        }
+
+        .shoot-btn-inactive {
+            background: linear-gradient(180deg, #64748b 0%, #475569 100%);
+            color: #cbd5e1;
+            box-shadow: 0 6px 0 #334155, 0 10px 20px rgba(0,0,0,0.35);
+            opacity: 0.72;
+            cursor: not-allowed;
+        }
+
+        @keyframes pulseShoot {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.06); filter: brightness(1.18); }
+        }
+
+        .shoot-btn-ready {
+            background: linear-gradient(180deg, #facc15 0%, #ea580c 100%);
+            color: #1a1c2c;
+            box-shadow: 0 6px 0 #9a3412, 0 0 24px rgba(250, 204, 21, 0.85), inset 0 3px 0 #fef08a;
+            opacity: 1;
+            cursor: pointer;
+            animation: pulseShoot 0.55s infinite;
+        }
+
+        .shoot-btn-charging {
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            color: #052e16;
+            box-shadow: 0 2px 0 #14532d, 0 0 28px rgba(74, 222, 128, 0.9);
+            transform: translateY(4px) scale(1.03);
+            opacity: 1;
+            cursor: pointer;
+        }
+
+        .charge-meter-wrap {
+            width: 132px;
+            height: 16px;
+            background: #0f172a;
+            border: 3px solid #f8fafc;
+            border-radius: 6px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .charge-ideal-zone {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 38%;
+            width: 30%;
+            background: rgba(74, 222, 128, 0.45);
+            border-left: 2px solid #4ade80;
+            border-right: 2px solid #4ade80;
+            pointer-events: none;
+        }
+
+        .charge-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8 0%, #4ade80 50%, #f43f5e 100%);
+        }
+
+        @media (max-width: 640px) {
+            .title-text { font-size: 1.65rem !important; }
+            .sub-text { font-size: 0.6rem !important; }
+            .hud-text { font-size: 0.62rem !important; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Felső HUD sáv -->
+    <div id="hudOverlay" class="fixed top-0 left-0 right-0 flex items-start justify-between p-3 sm:p-5 z-10 pointer-events-none">
+        <div class="flex flex-col gap-2">
+            <div class="hud-text text-xs sm:text-sm text-white bg-slate-900/80 border-2 border-slate-200 px-3 py-2 rounded-lg shadow">
+                PONT: <span id="scoreDisplay" class="text-yellow-300">00000</span>
+            </div>
+            <div id="powerupHud" class="hidden flex-col gap-1 bg-slate-900/80 border-2 border-amber-300 px-2.5 py-1.5 rounded-lg">
+                <span class="text-[8px] text-amber-300">PAJZS / BÓNUSZ</span>
+                <div class="powerup-bar-wrap">
+                    <div id="powerupBar" class="powerup-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="hud-text text-xs sm:text-sm text-white bg-slate-900/80 border-2 border-slate-200 px-3 py-2 rounded-lg shadow">
+                REKORD: <span id="highScoreDisplay" class="text-emerald-300">0</span>
+            </div>
+            <button id="muteBtn" class="hud-text text-xs sm:text-sm text-white bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-200 px-3 py-2 rounded-lg shadow cursor-pointer" title="Hang ki/be">
+                🔊
+            </button>
+        </div>
+    </div>
+
+    <!-- START képernyő -->
+    <div id="startScreen" class="fixed inset-0 flex items-center justify-center z-20 p-4 bg-slate-950/55">
+        <div class="pixel-panel max-w-md w-full p-6 sm:p-7 text-center flex flex-col items-center gap-4">
+            <h1 class="title-text text-3xl sm:text-4xl text-yellow-300" style="text-shadow: 4px 4px 0 #9a3412;">
+                Totó Run
+            </h1>
+            <p class="sub-text text-[10px] sm:text-xs text-sky-200 leading-relaxed">
+                16-bites futós kaland a kisöcsédnek!
+            </p>
+            <div class="text-[10px] text-slate-100 bg-slate-800/90 border-2 border-slate-600 rounded-lg px-3 py-2.5 w-full">
+                REKORD: <span id="startHighScore" class="text-emerald-400">0</span>
+            </div>
+            <div class="text-[9px] sm:text-[10px] text-yellow-100 bg-slate-800/85 border-2 border-slate-600 rounded-lg px-3 py-2.5 w-full text-left leading-relaxed">
+                <div><span class="text-sky-300">[SZÓKÖZ / FEL / KOPP]</span> = Ugrás</div>
+                <div><span class="text-amber-300">[F / ENTER / LŐVÉS]</span> = Tölthető lövés</div>
+                <div class="text-rose-300 mt-1">Figyelem: a fémlabdát NE lődd el!</div>
+            </div>
+            <button id="startBtn" class="pixel-btn px-8 py-4 text-base sm:text-lg w-full max-w-[240px] cursor-pointer">
+                START
+            </button>
+        </div>
+    </div>
+
+    <!-- Mobil / Képernyő érintőgombok -->
+    <div id="controlsOverlay" class="hidden fixed bottom-0 left-0 right-0 flex items-end justify-between p-4 sm:p-6 z-10 pointer-events-none">
+        <button id="jumpBtn" class="action-btn jump-btn pointer-events-auto px-5 py-4 sm:px-7 sm:py-5 text-xs sm:text-sm min-w-[120px] sm:min-w-[148px]">
+            ▲ UGRÁS
+        </button>
+
+        <div class="flex flex-col items-center gap-2 pointer-events-auto">
+            <div id="chargeMeterContainer" class="hidden flex-col items-center gap-1">
+                <span class="text-[8px] sm:text-[9px] text-emerald-300 bg-slate-900/90 px-2 py-0.5 border border-emerald-400 rounded">
+                    ZÖLD = GÓL!
+                </span>
+                <div class="charge-meter-wrap">
+                    <div class="charge-ideal-zone"></div>
+                    <div id="chargeFill" class="charge-fill"></div>
+                </div>
+            </div>
+            <button id="shootBtn" class="action-btn shoot-btn-inactive px-5 py-4 sm:px-7 sm:py-5 text-xs sm:text-sm min-w-[120px] sm:min-w-[148px]">
+                ⚽ LŐVÉS
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME OVER képernyő -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 flex items-center justify-center z-20 p-4 bg-slate-950/65">
+        <div id="gameOverPanel" class="pixel-panel max-w-sm w-full p-6 sm:p-7 text-center flex flex-col items-center gap-4">
+            <h2 id="gameOverTitle" class="text-2xl sm:text-3xl text-rose-400" style="text-shadow: 3px 3px 0 #000;">
+                JÁTÉK VÉGE
+            </h2>
+            <p id="deathReason" class="text-[10px] sm:text-xs text-slate-200 leading-relaxed"></p>
+            <div id="newRecordBadge" class="hidden text-[10px] text-amber-300 bg-amber-950/80 border-2 border-amber-400 px-3 py-1 rounded">
+                ★ ÚJ REKORD! ★
+            </div>
+            <div class="w-full bg-slate-800/90 border-2 border-slate-600 rounded-lg p-3 flex flex-col gap-2 text-xs">
+                <div class="flex justify-between">
+                    <span class="text-slate-300">PONT:</span>
+                    <span id="finalScore" class="text-yellow-300">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-300">REKORD:</span>
+                    <span id="finalHighScore" class="text-emerald-300">0</span>
+                </div>
+            </div>
+            <button id="restartBtn" class="pixel-btn px-7 py-3.5 text-sm sm:text-base w-full cursor-pointer">
+                ÚJRA
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================================================
+         *  OPCIONÁLIS KÜLSŐ SPRITE KONFIGURÁCIÓ
+         *  Ha szeretnél saját PNG képeket (pl. pixel-art portrékat) betölteni,
+         *  add meg az URL-jüket itt. Üres string esetén retro pixel-art rajz fut.
+         * =========================================================================
+         */
+        const SPRITES = {
+            player: 'Gemini_Generated_Image_004beae66d5900b1.png',
+            brother: ''   // pl. 'brother-kick.png'
+        };
+
+        const loadedSprites = {
+            player: null,
+            brother: null
+        };
+
+        function loadOptionalSprites() {
+            ['player', 'brother'].forEach((key) => {
+                const url = SPRITES[key];
+                if (!url) return;
+                const img = new Image();
+                img.onload = () => {
+                    loadedSprites[key] = img;
+                };
+                img.onerror = () => {
+                    loadedSprites[key] = null;
+                };
+                img.src = url;
+            });
+        }
+        loadOptionalSprites();
+
+        /**
+         * =========================================================================
+         *  WEB AUDIO API RETRO HANGMOTOR
+         * =========================================================================
+         */
+        class RetroSoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            playTone(startFreq, endFreq, duration, type = 'square', gainVal = 0.09) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(startFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+
+                    gain.gain.setValueAtTime(gainVal, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (_) {
+                    // Biztonságos fallback, ha az audio blokkolva van
+                }
+            }
+
+            jump() {
+                this.playTone(220, 560, 0.14, 'square', 0.08);
+            }
+
+            kick() {
+                this.playTone(340, 120, 0.12, 'triangle', 0.13);
+            }
+
+            powerup() {
+                const notes = [440, 554.37, 659.25, 880];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, n * 1.05, 0.1, 'square', 0.07), idx * 60);
+                });
+            }
+
+            smash() {
+                this.playTone(260, 90, 0.12, 'sawtooth', 0.08);
+            }
+
+            goal() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, n * 1.02, 0.16, 'square', 0.09), i * 85);
+                });
+            }
+
+            boneBreak() {
+                this.playTone(420, 90, 0.09, 'sawtooth', 0.16);
+                setTimeout(() => this.playTone(290, 65, 0.12, 'square', 0.14), 70);
+                setTimeout(() => this.playTone(160, 45, 0.22, 'sawtooth', 0.13), 150);
+            }
+
+            thud() {
+                this.playTone(120, 45, 0.14, 'triangle', 0.14);
+            }
+
+            gameOver() {
+                this.playTone(280, 180, 0.15, 'sawtooth', 0.1);
+                setTimeout(() => this.playTone(190, 95, 0.25, 'sawtooth', 0.11), 130);
+                setTimeout(() => this.playTone(110, 55, 0.35, 'square', 0.09), 300);
+            }
+        }
+
+        const sfx = new RetroSoundEngine();
+
+        /**
+         * =========================================================================
+         *  DOM ELEMEK ÉS ÁLLAPOT
+         * =========================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const startHighScore = document.getElementById('startHighScore');
+        const muteBtn = document.getElementById('muteBtn');
+        const startScreen = document.getElementById('startScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScore = document.getElementById('finalScore');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const deathReason = document.getElementById('deathReason');
+        const gameOverPanel = document.getElementById('gameOverPanel');
+        const gameOverTitle = document.getElementById('gameOverTitle');
+        const powerupHud = document.getElementById('powerupHud');
+        const powerupBar = document.getElementById('powerupBar');
+        const controlsOverlay = document.getElementById('controlsOverlay');
+        const jumpBtn = document.getElementById('jumpBtn');
+        const shootBtn = document.getElementById('shootBtn');
+        const chargeMeterContainer = document.getElementById('chargeMeterContainer');
+        const chargeFill = document.getElementById('chargeFill');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let groundY = height - Math.max(96, Math.min(140, height * 0.19));
+
+        let gameState = 'START'; // START | PLAYING | GAMEOVER
+        let score = 0;
+        let highScore = 0;
+        let speed = 6.2;
+        let frameCount = 0;
+        let lastTime = 0;
+        let screenShake = 0;
+        let goalNetShake = 0;
+
+        let particles = [];
+        let floatingTexts = [];
+        let obstacles = [];
+        let powerups = [];
+        let kickedBalls = [];
+        let clouds = [];
+
+        let spawnTimer = 1.0;
+        let powerupSpawnTimer = 7.0;
+        let metalSpawnTimer = 5.5;
+        let brotherCooldown = 6.5;
+        let lastObstacleType = '';
+
+        // Lövés töltési állapot
+        let isChargingShot = false;
+        let chargeValue = 0;
+        let chargeDirection = 1;
+        let shootTarget = null;
+
+        const player = {
+            x: 84,
+            y: 0,
+            w: 44,
+            h: 58,
+            vy: 0,
+            isGrounded: true,
+            scaleX: 1,
+            scaleY: 1,
+            invincibleTimer: 0,
+            invincibleDuration: 6.0,
+            runTimer: 0,
+            runFrame: 0,
+            runPhase: 0
+        };
+
+        function loadHighScore() {
+            try {
+                const saved = localStorage.getItem('tesoRunHighScore');
+                highScore = saved ? Math.max(0, parseInt(saved, 10) || 0) : 0;
+            } catch (_) {
+                highScore = 0;
+            }
+            updateHighScoreUI();
+        }
+
+        function updateHighScoreUI() {
+            highScoreDisplay.textContent = String(highScore);
+            startHighScore.textContent = String(highScore);
+        }
+
+        function initClouds() {
+            clouds = [];
+            for (let i = 0; i < 5; i++) {
+                clouds.push({
+                    x: (width / 5) * i + Math.random() * 80,
+                    y: 48 + Math.random() * (height * 0.25),
+                    scale: 0.8 + Math.random() * 0.7,
+                    speedFactor: 0.2 + Math.random() * 0.25
+                });
+            }
+        }
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+
+            const prevGroundY = groundY;
+            groundY = height - Math.max(96, Math.min(140, height * 0.19));
+            player.x = Math.max(42, Math.min(115, width * 0.13));
+
+            if (player.isGrounded) {
+                player.y = groundY - player.h;
+            } else {
+                player.y += (groundY - prevGroundY);
+            }
+
+            obstacles.forEach((o) => {
+                if (o.type === 'notebook' || o.type === 'dishes' || o.type === 'sponge') {
+                    o.y = groundY - o.h;
+                } else if (o.type === 'brother') {
+                    o.y = groundY - o.h;
+                } else if (o.type === 'metalBall' && o.grounded) {
+                    o.y = groundY - o.r * 2;
+                }
+            });
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        /**
+         * =========================================================================
+         *  IRÁNYÍTÁS (BILLENTYŰZET, KOPPINTÁS, ÉRINTŐGOMBOK)
+         * =========================================================================
+         */
+        function triggerJump() {
+            sfx.init();
+            if (gameState !== 'PLAYING') return;
+            if (player.isGrounded) {
+                player.vy = -14.8;
+                player.isGrounded = false;
+                player.scaleX = 0.84;
+                player.scaleY = 1.2;
+                sfx.jump();
+                spawnDust(player.x + player.w * 0.5, groundY, 7, '#e2e8f0');
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                e.preventDefault();
+                if (gameState === 'START' || gameState === 'GAMEOVER') {
+                    startGame();
+                } else {
+                    triggerJump();
+                }
+            } else if ((e.code === 'KeyF' || e.code === 'Enter') && !e.repeat) {
+                if (gameState === 'PLAYING') {
+                    e.preventDefault();
+                    startChargeShot();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyF' || e.code === 'Enter') {
+                if (gameState === 'PLAYING' && isChargingShot) {
+                    e.preventDefault();
+                    releaseChargeShot();
+                }
+            }
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (gameState === 'PLAYING') {
+                triggerJump();
+            }
+        });
+
+        jumpBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            triggerJump();
+        });
+
+        shootBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            startChargeShot();
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (isChargingShot) {
+                releaseChargeShot();
+            }
+        });
+
+        shootBtn.addEventListener('pointercancel', () => {
+            if (isChargingShot) {
+                releaseChargeShot();
+            }
+        });
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sfx.muted = !sfx.muted;
+            muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+        });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        /**
+         * =========================================================================
+         *  JÁTÉK CIKLUS INDÍTÁS / VÉGE
+         * =========================================================================
+         */
+        function startGame() {
+            sfx.init();
+            gameState = 'PLAYING';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            newRecordBadge.classList.add('hidden');
+            powerupHud.classList.add('hidden');
+            controlsOverlay.classList.remove('hidden');
+
+            gameOverPanel.style.borderColor = '#f4f4f4';
+            gameOverTitle.textContent = 'JÁTÉK VÉGE';
+            gameOverTitle.className = 'text-2xl sm:text-3xl text-rose-400';
+
+            score = 0;
+            speed = Math.max(5.8, Math.min(7.4, width / 170));
+            obstacles = [];
+            powerups = [];
+            kickedBalls = [];
+            particles = [];
+            floatingTexts = [];
+
+            spawnTimer = 1.0;
+            powerupSpawnTimer = 6.5;
+            metalSpawnTimer = 5.0;
+            brotherCooldown = 6.0;
+            lastObstacleType = '';
+
+            screenShake = 0;
+            goalNetShake = 0;
+            isChargingShot = false;
+            chargeValue = 0;
+            shootTarget = null;
+            updateShootButtonUI();
+
+            player.y = groundY - player.h;
+            player.vy = 0;
+            player.isGrounded = true;
+            player.scaleX = 1;
+            player.scaleY = 1;
+            player.invincibleTimer = 0;
+            player.runPhase = 0;
+
+            scoreDisplay.textContent = '00000';
+            lastTime = performance.now();
+        }
+
+        function endGame(reasonText, isBrokenLeg = false) {
+            gameState = 'GAMEOVER';
+            controlsOverlay.classList.add('hidden');
+            chargeMeterContainer.classList.add('hidden');
+            chargeMeterContainer.classList.remove('flex');
+            isChargingShot = false;
+            shootTarget = null;
+
+            screenShake = isBrokenLeg ? 22 : 14;
+            if (isBrokenLeg) {
+                sfx.boneBreak();
+                gameOverPanel.style.borderColor = '#ef4444';
+                gameOverTitle.textContent = 'ELTÖRT A LÁBAD!';
+                gameOverTitle.className = 'text-xl sm:text-2xl text-red-500';
+            } else {
+                sfx.gameOver();
+                gameOverPanel.style.borderColor = '#f4f4f4';
+                gameOverTitle.textContent = 'JÁTÉK VÉGE';
+                gameOverTitle.className = 'text-2xl sm:text-3xl text-rose-400';
+            }
+
+            const intScore = Math.floor(score);
+            let isNewRecord = false;
+            if (intScore > highScore) {
+                highScore = intScore;
+                try {
+                    localStorage.setItem('tesoRunHighScore', String(highScore));
+                } catch (_) {}
+                isNewRecord = true;
+                updateHighScoreUI();
+            }
+
+            deathReason.textContent = reasonText;
+            finalScore.textContent = String(intScore);
+            finalHighScore.textContent = String(highScore);
+            newRecordBadge.classList.toggle('hidden', !isNewRecord);
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * =========================================================================
+         *  LÖVŐTÁV, ERŐSSÉGMÉRŐ ÉS LÖVÉSMECHANIKA
+         * =========================================================================
+         */
+        function findShootableBall() {
+            const minDist = -26;
+            const soccerBallMaxDist = Math.max(300, width * 0.34);
+            const metalBallMaxDist = Math.max(170, width * 0.26);
+
+            for (let i = 0; i < obstacles.length; i++) {
+                const o = obstacles[i];
+                if (o.type === 'brother' && o.ball && !o.ball.shot) {
+                    const dx = (o.ball.x + o.ball.r) - (player.x + player.w);
+                    if (dx >= minDist && dx <= soccerBallMaxDist) {
+                        return { owner: o, ball: o.ball, kind: 'soccer' };
+                    }
+                } else if (o.type === 'metalBall') {
+                    const dx = (o.x + o.r) - (player.x + player.w);
+                    if (dx >= minDist && dx <= metalBallMaxDist) {
+                        return { owner: o, ball: o, kind: 'metal' };
+                    }
+                }
+            }
+            return null;
+        }
+
+        function updateShootButtonUI() {
+            if (isChargingShot) {
+                shootBtn.className = 'action-btn shoot-btn-charging px-5 py-4 sm:px-7 sm:py-5 text-xs sm:text-sm min-w-[120px] sm:min-w-[148px]';
+                chargeMeterContainer.classList.remove('hidden');
+                chargeMeterContainer.classList.add('flex');
+                chargeFill.style.width = `${Math.round(chargeValue * 100)}%`;
+            } else if (shootTarget) {
+                shootBtn.className = 'action-btn shoot-btn-ready px-5 py-4 sm:px-7 sm:py-5 text-xs sm:text-sm min-w-[120px] sm:min-w-[148px]';
+                chargeMeterContainer.classList.add('hidden');
+                chargeMeterContainer.classList.remove('flex');
+            } else {
+                shootBtn.className = 'action-btn shoot-btn-inactive px-5 py-4 sm:px-7 sm:py-5 text-xs sm:text-sm min-w-[120px] sm:min-w-[148px]';
+                chargeMeterContainer.classList.add('hidden');
+                chargeMeterContainer.classList.remove('flex');
+            }
+        }
+
+        function startChargeShot() {
+            sfx.init();
+            if (gameState !== 'PLAYING' || !shootTarget) return;
+
+            // Csapda: fémlabda elrúgásakor azonnal eltörik a lába
+            if (shootTarget.kind === 'metal') {
+                spawnBurst(player.x + player.w, player.y + player.h - 10, '#ef4444', 20);
+                endGame('Egy tömör fémlabdát próbáltál ellőni! ELTÖRT A LÁBAD!', true);
+                return;
+            }
+
+            isChargingShot = true;
+            chargeValue = 0.06;
+            chargeDirection = 1;
+            updateShootButtonUI();
+        }
+
+        function releaseChargeShot() {
+            if (!isChargingShot) return;
+            isChargingShot = false;
+            const power = chargeValue;
+            chargeValue = 0;
+
+            const target = shootTarget || findShootableBall();
+            if (target && target.kind === 'metal') {
+                spawnBurst(player.x + player.w, player.y + player.h - 10, '#ef4444', 20);
+                endGame('Egy tömör fémlabdát próbáltál ellőni! ELTÖRT A LÁBAD!', true);
+                return;
+            }
+
+            if (target && target.kind === 'soccer' && target.owner.ball) {
+                const b = target.owner.ball;
+                let outcome = 'goal';
+                let vx = 11.5;
+                let vy = -10.5;
+
+                if (power < 0.38) {
+                    outcome = 'short';
+                    vx = 4.2 + power * 5.2;
+                    vy = -3.8 - power * 4.0;
+                    addFloatingText('TÚL GYENGE!', player.x + 20, player.y - 26, '#cbd5e1');
+                } else if (power <= 0.68) {
+                    outcome = 'goal';
+                    const goalLineX = width - 58;
+                    const goalTopY = groundY - 112;
+                    const dist = Math.max(12, goalLineX - (b.x + b.r));
+                    const flightFrames = Math.max(12, Math.min(34, dist / 6));
+                    const targetY = goalTopY + 24;
+                    vx = dist / flightFrames;
+                    vy = (targetY - b.y - 0.24 * flightFrames * (flightFrames + 1)) / flightFrames;
+                    addFloatingText('SZÉP LÖVÉS!', player.x + 20, player.y - 26, '#4ade80');
+                } else {
+                    outcome = 'over';
+                    vx = 14.5 + (power - 0.68) * 9;
+                    vy = -17.5 - (power - 0.68) * 8;
+                    addFloatingText('FÖLÉMENT!', player.x + 20, player.y - 26, '#fb923c');
+                }
+
+                sfx.kick();
+                spawnDust(b.x + b.r, b.y + b.r, 10, '#ffffff');
+                kickedBalls.push({
+                    x: b.x,
+                    y: b.y,
+                    r: b.r,
+                    vx,
+                    vy,
+                    angle: 0,
+                    outcome,
+                    scored: false,
+                    life: 2.3
+                });
+                target.owner.ball = null;
+                player.scaleX = 1.24;
+                player.scaleY = 0.84;
+            }
+
+            updateShootButtonUI();
+        }
+
+        /**
+         * =========================================================================
+         *  AKADÁLYOK ÉS POWER-UPOK SPAWNOLÁSA
+         * =========================================================================
+         */
+        function spawnObstacle() {
+            const pool = ['homework', 'dishes', 'sponge'];
+            if (brotherCooldown <= 0 && lastObstacleType !== 'brother') {
+                // Ritkábban jön a tesós focilabdás akadály
+                if (Math.random() < 0.24) {
+                    pool.push('brother', 'brother');
+                }
+            }
+
+            const choice = pool[Math.floor(Math.random() * pool.length)];
+            lastObstacleType = choice;
+
+            if (choice === 'homework') {
+                obstacles.push({
+                    type: 'homework',
+                    x: width + 30,
+                    y: groundY - 40,
+                    w: 44,
+                    h: 40,
+                    reason: 'Megbotlottál a házifeladat-füzetben!'
+                });
+            } else if (choice === 'dishes') {
+                obstacles.push({
+                    type: 'dishes',
+                    x: width + 30,
+                    y: groundY - 38,
+                    w: 58,
+                    h: 38,
+                    reason: 'Beleléptél a koszos edényekbe!'
+                });
+            } else if (choice === 'sponge') {
+                obstacles.push({
+                    type: 'sponge',
+                    x: width + 30,
+                    y: groundY - 36,
+                    w: 84,
+                    h: 36,
+                    reason: 'Fennakadtál a 3-as szivacssoron!'
+                });
+            } else if (choice === 'brother') {
+                brotherCooldown = 11.5;
+                const kickPositionX = width <= 640 ? width - 110 : width - 165;
+                obstacles.push({
+                    type: 'brother',
+                    x: width + 90,
+                    y: groundY - 92,
+                    w: 64,
+                    h: 92,
+                    kickPositionX,
+                    state: 'entering', // entering -> kicking -> leaving
+                    timer: 0,
+                    kicked: false,
+                    alpha: 1,
+                    ball: null,
+                    reason: 'Kicselezett a tesód labdája!'
+                });
+            }
+        }
+
+        function spawnMetalBall() {
+            const dropX = Math.min(
+                width - 140,
+                Math.max(player.x + 210, width * (0.45 + Math.random() * 0.32))
+            );
+            obstacles.push({
+                type: 'metalBall',
+                x: dropX,
+                y: -46,
+                r: 18,
+                vy: 0,
+                grounded: false,
+                angle: 0,
+                reason: 'Eltalált egy égből potyogó fémlabda!'
+            });
+        }
+
+        function spawnPowerup() {
+            powerups.push({
+                x: width + 30,
+                y: groundY - 102 - Math.random() * 35,
+                r: 16,
+                bobPhase: Math.random() * Math.PI * 2
+            });
+        }
+
+        /**
+         * =========================================================================
+         *  EFFEKTEK (POR, ROBBANÁS, LEBEGŐ SZÖVEG)
+         * =========================================================================
+         */
+        function spawnDust(x, y, count, color) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x + (Math.random() - 0.5) * 16,
+                    y: y - Math.random() * 6,
+                    vx: -speed * 0.4 + (Math.random() - 0.5) * 3.5,
+                    vy: -1 - Math.random() * 3.2,
+                    size: 4 + Math.floor(Math.random() * 5),
+                    color,
+                    life: 0.35 + Math.random() * 0.25
+                });
+            }
+        }
+
+        function spawnBurst(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 2 + Math.random() * 6.5;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd - 1.5,
+                    size: 5 + Math.floor(Math.random() * 5),
+                    color,
+                    life: 0.5 + Math.random() * 0.35
+                });
+            }
+        }
+
+        function addFloatingText(text, x, y, color) {
+            floatingTexts.push({
+                text,
+                x,
+                y,
+                vy: -1.3,
+                color,
+                life: 1.05
+            });
+        }
+
+        function rectsOverlap(a, b) {
+            return (
+                a.x < b.x + b.w &&
+                a.x + a.w > b.x &&
+                a.y < b.y + b.h &&
+                a.y + a.h > b.y
+            );
+        }
+
+        /**
+         * =========================================================================
+         *  16-BIT PIXEL-ART RAJZOLÓ FÜGGVÉNYEK
+         * =========================================================================
+         */
+        function drawPixelRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        }
+
+        function drawBackground(dt) {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, '#075985');
+            skyGrad.addColorStop(0.48, '#38bdf8');
+            skyGrad.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, groundY);
+
+            const sunX = width * 0.78;
+            const sunY = 82;
+            const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 112);
+            sunGlow.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+            sunGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = sunGlow;
+            ctx.fillRect(sunX - 112, sunY - 112, 224, 224);
+            drawPixelRect(sunX - 24, sunY - 24, 48, 48, '#fef08a');
+            drawPixelRect(sunX - 18, sunY - 18, 36, 36, '#fde047');
+            drawPixelRect(sunX - 10, sunY - 10, 20, 20, '#fff7ae');
+
+            clouds.forEach((c) => {
+                if (gameState === 'PLAYING') {
+                    c.x -= speed * c.speedFactor * (dt * 60);
+                    if (c.x < -120) {
+                        c.x = width + 60;
+                        c.y = 40 + Math.random() * (height * 0.24);
+                    }
+                }
+                const w = 64 * c.scale;
+                const h = 22 * c.scale;
+                drawPixelRect(c.x + 4 * c.scale, c.y + 5 * c.scale, w, h, '#7dd3fc');
+                drawPixelRect(c.x, c.y, w, h, '#f8fafc');
+                drawPixelRect(c.x + 12 * c.scale, c.y - 10 * c.scale, w * 0.55, 14 * c.scale, '#ffffff');
+                drawPixelRect(c.x + 22 * c.scale, c.y + 4 * c.scale, w * 0.48, 3 * c.scale, '#e0f2fe');
+            });
+
+            const farScroll = frameCount * speed * 0.025;
+            const farHill = ctx.createLinearGradient(0, groundY - 150, 0, groundY);
+            farHill.addColorStop(0, '#7dd3fc');
+            farHill.addColorStop(1, '#38bdf8');
+            ctx.fillStyle = farHill;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            for (let x = 0; x <= width + 100; x += 100) {
+                const y = groundY - 82 + Math.sin((x + farScroll) * 0.006) * 24;
+                ctx.lineTo(x, y);
+            }
+            ctx.lineTo(width, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            const middleScroll = frameCount * speed * 0.07;
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            for (let x = 0; x <= width + 100; x += 100) {
+                const y = groundY - 42 + Math.sin((x + middleScroll) * 0.008) * 14;
+                ctx.lineTo(x, y);
+            }
+            ctx.lineTo(width, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            const treeOffset = (frameCount * speed * 0.16) % 230;
+            for (let i = -1; i < Math.ceil(width / 230) + 2; i++) {
+                const tx = i * 230 - treeOffset;
+                const baseY = groundY - 5;
+                const variant = (i % 3 + 3) % 3;
+
+                if (variant === 0) {
+                    drawPixelRect(tx + 28, baseY - 52, 12, 52, '#854d0e');
+                    drawPixelRect(tx + 8, baseY - 62, 52, 24, '#15803d');
+                    drawPixelRect(tx + 16, baseY - 78, 36, 24, '#22c55e');
+                    drawPixelRect(tx + 24, baseY - 88, 20, 16, '#4ade80');
+                    drawPixelRect(tx + 34, baseY - 70, 6, 8, '#86efac');
+                } else if (variant === 1) {
+                    drawPixelRect(tx + 138, baseY - 42, 10, 42, '#854d0e');
+                    drawPixelRect(tx + 122, baseY - 52, 42, 24, '#166534');
+                    drawPixelRect(tx + 128, baseY - 66, 30, 22, '#22c55e');
+                    drawPixelRect(tx + 136, baseY - 76, 16, 14, '#4ade80');
+                }
+
+                drawPixelRect(tx + 72, baseY - 18, 42, 13, '#15803d');
+                drawPixelRect(tx + 82, baseY - 27, 30, 13, '#22c55e');
+                drawPixelRect(tx + 188, baseY - 15, 30, 10, '#166534');
+            }
+
+            const fieldGrad = ctx.createLinearGradient(0, groundY, 0, height);
+            fieldGrad.addColorStop(0, '#4ade80');
+            fieldGrad.addColorStop(0.18, '#22c55e');
+            fieldGrad.addColorStop(1, '#15803d');
+            ctx.fillStyle = fieldGrad;
+            ctx.fillRect(0, groundY, width, height - groundY);
+
+            const fieldOffset = (frameCount * speed * 0.58) % 150;
+            for (let x = -150; x < width + 150; x += 150) {
+                drawPixelRect(x - fieldOffset, groundY + 12, 74, height - groundY - 12, 'rgba(5, 150, 105, 0.2)');
+            }
+
+            drawPixelRect(0, groundY, width, 4, '#bbf7d0');
+            drawPixelRect(0, groundY + 8, width, 2, 'rgba(240, 253, 244, 0.65)');
+
+            const grassOffset = (frameCount * speed) % 32;
+            for (let x = -32; x < width + 32; x += 32) {
+                const gx = x - grassOffset;
+                drawPixelRect(gx, groundY + 3, 3, 7, '#86efac');
+                drawPixelRect(gx + 5, groundY + 5, 3, 5, '#bbf7d0');
+                drawPixelRect(gx + 20, groundY + 4, 3, 6, '#16a34a');
+            }
+
+            ctx.save();
+            ctx.globalAlpha = 0.42;
+            ctx.fillStyle = '#ecfdf5';
+            const markingOffset = (frameCount * speed * 0.72) % 260;
+            for (let x = -260; x < width + 260; x += 260) {
+                ctx.fillRect(x - markingOffset, groundY + 24, 3, Math.max(0, height - groundY - 34));
+            }
+            ctx.fillRect(0, height - 12, width, 2);
+            ctx.restore();
+
+            for (let x = -44; x < width + 44; x += 44) {
+                const gx = x - grassOffset * 1.25;
+                drawPixelRect(gx + 8, groundY + 32, 4, 3, '#bbf7d0');
+                drawPixelRect(gx + 27, groundY + 58, 5, 3, '#166534');
+            }
+        }
+
+        function drawGoalPost() {
+            const gw = 54;
+            const gh = 112;
+            const gx = width - gw - 6;
+            const gy = groundY - gh;
+            const shake = goalNetShake > 0 ? Math.sin(frameCount * 0.8) * goalNetShake : 0;
+
+            ctx.save();
+            ctx.translate(shake, 0);
+
+            // Háló
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+            ctx.lineWidth = 2;
+            for (let x = gx + 8; x < gx + gw; x += 10) {
+                ctx.beginPath();
+                ctx.moveTo(x, gy + 6);
+                ctx.lineTo(x + 4, groundY);
+                ctx.stroke();
+            }
+            for (let y = gy + 12; y < groundY; y += 12) {
+                ctx.beginPath();
+                ctx.moveTo(gx + 6, y);
+                ctx.lineTo(gx + gw, y);
+                ctx.stroke();
+            }
+
+            // Kapufa
+            drawPixelRect(gx, gy, gw + 4, 8, '#f8fafc');
+            drawPixelRect(gx, gy, gw + 4, 3, '#ffffff');
+            drawPixelRect(gx, gy, 8, gh, '#f8fafc');
+            drawPixelRect(gx + 2, gy, 2, gh, '#cbd5e1');
+            drawPixelRect(gx + gw - 4, gy + 6, 4, gh - 6, '#94a3b8');
+
+            ctx.restore();
+        }
+
+        function drawPlayer() {
+            ctx.save();
+            const cx = player.x + player.w * 0.5;
+            const bottom = player.y + player.h;
+            const isRunning = gameState === 'PLAYING' && player.isGrounded;
+            const runBounce = isRunning ? Math.abs(Math.sin(player.runPhase)) * 2 : 0;
+            const runLean = isRunning ? Math.sin(player.runPhase) * 0.035 : 0;
+            const runStretch = isRunning ? Math.sin(player.runPhase) * 0.025 : 0;
+            ctx.translate(cx, bottom - runBounce);
+            ctx.rotate(runLean);
+            ctx.scale(player.scaleX * (1 + runStretch), player.scaleY * (1 - runStretch));
+
+            if (player.invincibleTimer > 0) {
+                ctx.shadowColor = '#facc15';
+                ctx.shadowBlur = 16;
+                if (Math.floor(frameCount / 4) % 2 === 0) {
+                    ctx.globalAlpha = 0.85;
+                }
+            } else {
+                ctx.shadowColor = 'rgba(2, 6, 23, 0.95)';
+                ctx.shadowBlur = 5;
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 3;
+            }
+
+            if (loadedSprites.player) {
+                ctx.drawImage(loadedSprites.player, 165, 77, 653, 877, -player.w * 0.5, -player.h, player.w, player.h);
+                ctx.restore();
+                return;
+            }
+
+            // 16-bit kisöcsi sprite
+            // Haj
+            drawPixelRect(-16, -58, 34, 14, '#78350f');
+            drawPixelRect(-18, -52, 10, 14, '#92400e');
+            // Fej
+            drawPixelRect(-14, -44, 28, 18, '#fed7aa');
+            // Szem & mosoly
+            drawPixelRect(6, -38, 4, 5, '#0f172a');
+            drawPixelRect(4, -30, 8, 2, '#9a3412');
+            // Póló
+            drawPixelRect(-16, -26, 32, 16, '#e2e8f0');
+            drawPixelRect(-4, -22, 10, 8, '#1d4ed8');
+            // Nadrág
+            drawPixelRect(-14, -10, 28, 6, '#1e3a8a');
+
+            // Futó lábak
+            if (!player.isGrounded) {
+                drawPixelRect(-12, -6, 9, 8, '#0f172a');
+                drawPixelRect(5, -10, 10, 8, '#0f172a');
+            } else if (player.runFrame === 0) {
+                drawPixelRect(-16, -6, 12, 6, '#0f172a');
+                drawPixelRect(6, -4, 12, 6, '#0f172a');
+            } else {
+                drawPixelRect(-10, -4, 12, 6, '#0f172a');
+                drawPixelRect(2, -7, 12, 6, '#0f172a');
+            }
+
+            ctx.restore();
+        }
+
+        function drawBrother(o) {
+            if (o.ball) {
+                drawSoccerBall(o.ball);
+            }
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, o.alpha));
+
+            if (loadedSprites.brother) {
+                ctx.drawImage(loadedSprites.brother, o.x, o.y, o.w + 8, o.h);
+                ctx.restore();
+                return;
+            }
+
+            // Nagyobb tesó (balra néz, rúgó pózzal)
+            const x = o.x;
+            const y = o.y;
+            // Haj + napszemüveg
+            drawPixelRect(x + 12, y, 36, 18, '#451a03');
+            drawPixelRect(x + 16, y + 6, 22, 7, '#0f172a');
+            // Fej
+            drawPixelRect(x + 14, y + 18, 32, 22, '#fdba74');
+            drawPixelRect(x + 18, y + 25, 5, 5, '#0f172a');
+            // Fekete póló
+            drawPixelRect(x + 10, y + 40, 40, 24, '#1e293b');
+            // Rövidnadrág
+            drawPixelRect(x + 14, y + 64, 32, 12, '#0f172a');
+            // Támaszkodó láb
+            drawPixelRect(x + 34, y + 76, 12, 16, '#1e293b');
+            // Rúgó láb (kinyújtva balra)
+            const kickOffset = o.state === 'kicking' ? -18 : -4;
+            drawPixelRect(x + kickOffset, y + 68, 24, 12, '#fdba74');
+            drawPixelRect(x + kickOffset - 6, y + 68, 10, 12, '#f97316');
+
+            ctx.restore();
+        }
+
+        function drawSoccerBall(ball) {
+            ctx.save();
+            ctx.translate(ball.x + ball.r, ball.y + ball.r);
+            ctx.rotate(ball.angle);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#111827';
+            ctx.stroke();
+
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(-5, -5, 10, 10);
+            ctx.fillRect(-13, -3, 5, 6);
+            ctx.fillRect(8, -3, 5, 6);
+            ctx.fillRect(-3, -13, 6, 5);
+            ctx.fillRect(-3, 8, 6, 5);
+
+            ctx.restore();
+        }
+
+        function drawMetalBall(m) {
+            ctx.save();
+            ctx.translate(m.x + m.r, m.y + m.r);
+            ctx.rotate(m.angle);
+
+            ctx.fillStyle = '#64748b';
+            ctx.beginPath();
+            ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.beginPath();
+            ctx.arc(-3, -3, m.r * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(-9, -9, 6, 6);
+            ctx.fillRect(-3, -12, 4, 4);
+
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+
+            if (!m.grounded) {
+                const ratio = Math.max(0.2, Math.min(1, m.y / groundY));
+                ctx.save();
+                ctx.globalAlpha = 0.28 * ratio;
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(m.x + 2, groundY - 3, m.r * 2 - 4, 6);
+                ctx.restore();
+            }
+        }
+
+        function drawNotebook(o) {
+            drawPixelRect(o.x, o.y, o.w, o.h, '#f8fafc');
+            drawPixelRect(o.x, o.y, 10, o.h, '#ef4444');
+            drawPixelRect(o.x + 14, o.y + 8, 22, 4, '#334155');
+            drawPixelRect(o.x + 14, o.y + 18, 18, 4, '#334155');
+            drawPixelRect(o.x + 14, o.y + 28, 24, 4, '#64748b');
+        }
+
+        function drawDishes(o) {
+            const cx = o.x + o.w * 0.5;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(cx, o.y + 36, 28, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const drawPlate = (x, y, rx, ry, fill, rim) => {
+                ctx.fillStyle = fill;
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = rim;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx * 0.68, ry * 0.58, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            };
+
+            drawPlate(cx, o.y + 30, 26, 7, '#cbd5e1', '#94a3b8');
+            drawPlate(cx - 3, o.y + 25, 22, 6, '#f8fafc', '#38bdf8');
+            drawPlate(cx + 5, o.y + 20, 17, 5, '#e2e8f0', '#60a5fa');
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 13, o.y + 11);
+            ctx.lineTo(cx - 10, o.y + 19);
+            ctx.quadraticCurveTo(cx, o.y + 25, cx + 10, o.y + 19);
+            ctx.lineTo(cx + 13, o.y + 11);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, o.y + 11, 13, 4, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            drawPixelRect(cx - 8, o.y + 12, 6, 3, '#fb923c');
+            drawPixelRect(cx + 3, o.y + 15, 7, 3, '#a3e635');
+            drawPixelRect(cx - 17, o.y + 5, 5, 5, '#bae6fd');
+            drawPixelRect(cx + 15, o.y + 3, 4, 4, '#e0f2fe');
+        }
+
+        function drawSponge(o) {
+            const unitW = 24;
+            const gap = 6;
+            for (let i = 0; i < 3; i++) {
+                const sx = o.x + i * (unitW + gap);
+                drawPixelRect(sx, o.y + 2, unitW, o.h - 2, '#713f12');
+                drawPixelRect(sx + 1, o.y + 3, unitW - 2, o.h - 4, '#fbbf24');
+                drawPixelRect(sx + 2, o.y + 4, unitW - 4, 8, '#15803d');
+                drawPixelRect(sx + 3, o.y + 5, unitW - 6, 2, '#4ade80');
+                drawPixelRect(sx + 3, o.y + 14, unitW - 6, o.h - 17, '#fde68a');
+                drawPixelRect(sx + 4, o.y + 15, 3, 3, '#d97706');
+                drawPixelRect(sx + 14, o.y + 17, 3, 3, '#d97706');
+                drawPixelRect(sx + 9, o.y + 26, 3, 3, '#d97706');
+                drawPixelRect(sx + 19, o.y + 24, 2, 3, '#d97706');
+                drawPixelRect(sx + 2, o.y + 13, 20, 2, '#f59e0b');
+            }
+        }
+
+        function drawPowerup(p) {
+            const bob = Math.sin(p.bobPhase) * 6;
+            ctx.save();
+            ctx.translate(p.x, p.y + bob);
+            ctx.shadowColor = '#facc15';
+            ctx.shadowBlur = 14;
+            drawPixelRect(-14, -14, 28, 28, '#f59e0b');
+            drawPixelRect(-10, -10, 20, 20, '#fef08a');
+            drawPixelRect(-3, -12, 6, 24, '#ffffff');
+            drawPixelRect(-12, -3, 24, 6, '#ffffff');
+            ctx.restore();
+        }
+
+        /**
+         * =========================================================================
+         *  FRISSÍTÉS (UPDATE)
+         * =========================================================================
+         */
+        function update(dt) {
+            frameCount++;
+
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - dt * 40);
+            }
+            if (goalNetShake > 0) {
+                goalNetShake = Math.max(0, goalNetShake - dt * 16);
+            }
+
+            if (gameState !== 'PLAYING') {
+                updateShootButtonUI();
+                return;
+            }
+
+            // Sebesség és pontszám
+            speed = Math.min(13.5, speed + dt * 0.14);
+            score += dt * 14 * (speed / 6.5);
+            scoreDisplay.textContent = String(Math.floor(score)).padStart(5, '0');
+
+            // Power-up időzítő
+            if (player.invincibleTimer > 0) {
+                player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+                const pct = (player.invincibleTimer / player.invincibleDuration) * 100;
+                powerupBar.style.width = `${pct}%`;
+                if (player.invincibleTimer === 0) {
+                    powerupHud.classList.add('hidden');
+                }
+            }
+
+            // Játékos fizika
+            if (!player.isGrounded) {
+                player.vy += 0.68 * (dt * 60);
+                player.y += player.vy * (dt * 60);
+                if (player.y >= groundY - player.h) {
+                    player.y = groundY - player.h;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                    player.scaleX = 1.18;
+                    player.scaleY = 0.84;
+                    spawnDust(player.x + player.w * 0.5, groundY, 5, '#cbd5e1');
+                }
+            } else {
+                player.runTimer += dt;
+                player.runPhase = (player.runPhase + dt * 12) % (Math.PI * 2);
+                if (player.runTimer >= 0.11) {
+                    player.runTimer = 0;
+                    player.runFrame = player.runFrame === 0 ? 1 : 0;
+                }
+            }
+
+            player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 14);
+            player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 14);
+
+            // Spawn időzítők
+            brotherCooldown = Math.max(0, brotherCooldown - dt);
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnObstacle();
+                const baseGap = Math.max(1.05, 1.95 - (speed - 6) * 0.11);
+                spawnTimer = baseGap + Math.random() * 0.75;
+            }
+
+            powerupSpawnTimer -= dt;
+            if (powerupSpawnTimer <= 0) {
+                spawnPowerup();
+                powerupSpawnTimer = 11 + Math.random() * 7;
+            }
+
+            metalSpawnTimer -= dt;
+            if (metalSpawnTimer <= 0) {
+                spawnMetalBall();
+                metalSpawnTimer = 8.0 + Math.random() * 6.0;
+            }
+
+            const pBox = {
+                x: player.x + 8,
+                y: player.y + 8,
+                w: player.w - 14,
+                h: player.h - 12
+            };
+
+            // Akadályok frissítése
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const o = obstacles[i];
+
+                if (o.type === 'metalBall') {
+                    if (!o.grounded) {
+                        o.vy += 0.52 * (dt * 60);
+                        o.y += o.vy * (dt * 60);
+                        if (o.y >= groundY - o.r * 2) {
+                            o.y = groundY - o.r * 2;
+                            o.vy = 0;
+                            o.grounded = true;
+                            sfx.thud();
+                            spawnDust(o.x + o.r, groundY, 8, '#cbd5e1');
+                        }
+                    } else {
+                        o.x -= speed * (dt * 60);
+                        o.angle -= 0.14 * (dt * 60);
+                    }
+
+                    const mBox = { x: o.x + 4, y: o.y + 4, w: o.r * 2 - 8, h: o.r * 2 - 8 };
+                    if (rectsOverlap(pBox, mBox)) {
+                        if (player.invincibleTimer > 0) {
+                            spawnBurst(o.x + o.r, o.y + o.r, '#94a3b8', 14);
+                            score += 50;
+                            addFloatingText('+50 BÓNUSZ!', o.x, o.y - 10, '#ffea00');
+                            sfx.smash();
+                            obstacles.splice(i, 1);
+                            continue;
+                        } else {
+                            endGame(o.reason);
+                            return;
+                        }
+                    }
+
+                    if (o.x + o.r * 2 < -50) {
+                        obstacles.splice(i, 1);
+                    }
+                    continue;
+                }
+
+                if (o.type === 'brother') {
+                    if (o.state === 'entering') {
+                        o.x -= (speed * 0.95 + 2.2) * (dt * 60);
+                        if (o.x <= o.kickPositionX) {
+                            o.state = 'kicking';
+                            o.timer = 0.26;
+                            o.kicked = true;
+                            o.ball = {
+                                x: o.x - 32,
+                                y: groundY - 36,
+                                r: 16,
+                                speed: width <= 640 ? Math.max(2.6, speed * 0.45) : speed * 1.06 + 1.8,
+                                angle: 0,
+                                shot: false
+                            };
+                            sfx.kick();
+                        }
+                    } else if (o.state === 'kicking') {
+                        o.timer -= dt;
+                        if (o.timer <= 0) {
+                            o.state = 'leaving';
+                        }
+                    } else if (o.state === 'leaving') {
+                        o.x += speed * 0.75 * (dt * 60);
+                        o.alpha -= dt * 1.4;
+                    }
+
+                    if (o.ball) {
+                        o.ball.x -= o.ball.speed * (dt * 60);
+                        o.ball.angle -= 0.22 * (dt * 60);
+
+                        const bBox = {
+                            x: o.ball.x + 3,
+                            y: o.ball.y + 3,
+                            w: o.ball.r * 2 - 6,
+                            h: o.ball.r * 2 - 6
+                        };
+
+                        if (rectsOverlap(pBox, bBox)) {
+                            if (player.invincibleTimer > 0) {
+                                spawnBurst(o.ball.x + o.ball.r, o.ball.y + o.ball.r, '#ffffff', 14);
+                                score += 50;
+                                addFloatingText('+50 BÓNUSZ!', o.ball.x, o.ball.y - 12, '#ffea00');
+                                sfx.smash();
+                                o.ball = null;
+                            } else {
+                                endGame(o.reason);
+                                return;
+                            }
+                        } else if (o.ball.x + o.ball.r * 2 < -50) {
+                            o.ball = null;
+                        }
+                    }
+
+                    if (!o.ball && (o.alpha <= 0 || o.x > width + 180)) {
+                        obstacles.splice(i, 1);
+                    }
+                    continue;
+                }
+
+                // Földi akadályok (homework, dishes, sponge)
+                o.x -= speed * (dt * 60);
+                const oBox = { x: o.x + 4, y: o.y + 4, w: o.w - 8, h: o.h - 6 };
+
+                if (rectsOverlap(pBox, oBox)) {
+                    if (player.invincibleTimer > 0) {
+                        spawnBurst(o.x + o.w * 0.5, o.y + o.h * 0.5, '#facc15', 14);
+                        score += 35;
+                        addFloatingText('+35 ZÚZÁS!', o.x, o.y - 10, '#fef08a');
+                        sfx.smash();
+                        obstacles.splice(i, 1);
+                        continue;
+                    } else {
+                        endGame(o.reason);
+                        return;
+                    }
+                }
+
+                if (o.x + o.w < -60) {
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // Visszalőtt focilabdák frissítése
+            const goalLineX = width - 58;
+            const goalTopY = groundY - 112;
+            for (let i = kickedBalls.length - 1; i >= 0; i--) {
+                const kb = kickedBalls[i];
+                kb.vy += 0.48 * (dt * 60);
+                kb.x += kb.vx * (dt * 60);
+                kb.y += kb.vy * (dt * 60);
+                kb.angle += 0.3 * (dt * 60);
+                kb.life -= dt;
+
+                if (kb.y >= groundY - kb.r * 2) {
+                    kb.y = groundY - kb.r * 2;
+                    kb.vy *= -0.45;
+                    kb.vx *= 0.72;
+                }
+
+                const ballFitsInGoal = kb.y >= goalTopY && kb.y + kb.r * 2 <= groundY;
+                if (kb.outcome === 'goal' && !kb.scored && kb.x + kb.r >= goalLineX && ballFitsInGoal) {
+                    kb.scored = true;
+                    score += 150;
+                    goalNetShake = 8;
+                    sfx.goal();
+                    spawnBurst(goalLineX, kb.y + kb.r, '#4ade80', 18);
+                    spawnBurst(goalLineX, kb.y + kb.r, '#facc15', 14);
+                    addFloatingText('GÓL! +150', Math.max(120, width - 210), goalTopY - 20, '#4ade80');
+                }
+
+                if (kb.life <= 0 || kb.x > width + 80 || kb.y < -260) {
+                    kickedBalls.splice(i, 1);
+                }
+            }
+
+            // Lövőtáv és töltés frissítése
+            shootTarget = findShootableBall();
+            if (isChargingShot) {
+                const chargeSpeed = width <= 640 ? 1.45 : 1.15;
+                chargeValue += chargeDirection * dt * chargeSpeed;
+                if (chargeValue >= 1) {
+                    chargeValue = 1;
+                    chargeDirection = -1;
+                } else if (chargeValue <= 0.06) {
+                    chargeValue = 0.06;
+                    chargeDirection = 1;
+                }
+            }
+            updateShootButtonUI();
+
+            // Power-upok frissítése
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const p = powerups[i];
+                p.x -= speed * 0.85 * (dt * 60);
+                p.bobPhase += dt * 5;
+
+                const pUpBox = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
+                if (rectsOverlap(pBox, pUpBox)) {
+                    player.invincibleTimer = player.invincibleDuration;
+                    powerupHud.classList.remove('hidden');
+                    powerupHud.classList.add('flex');
+                    score += 75;
+                    sfx.powerup();
+                    spawnBurst(p.x, p.y, '#facc15', 16);
+                    addFloatingText('PAJZS! +75', p.x - 20, p.y - 16, '#fde047');
+                    powerups.splice(i, 1);
+                    continue;
+                }
+
+                if (p.x + p.r < -40) {
+                    powerups.splice(i, 1);
+                }
+            }
+
+            // Részecskék frissítése
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * (dt * 60);
+                pt.y += pt.vy * (dt * 60);
+                pt.vy += 0.22 * (dt * 60);
+                pt.life -= dt;
+                if (pt.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // Lebegő szövegek frissítése
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * (dt * 60);
+                ft.life -= dt;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        /**
+         * =========================================================================
+         *  KIRAJZOLÁS (RENDER)
+         * =========================================================================
+         */
+        function render(dt) {
+            ctx.save();
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            drawBackground(dt);
+            const hasShootableSoccerBall = shootTarget && shootTarget.kind === 'soccer';
+            const goalShotIsInFlight = kickedBalls.some((ball) => ball.outcome === 'goal' && !ball.scored);
+            if (hasShootableSoccerBall || goalShotIsInFlight || goalNetShake > 0) {
+                drawGoalPost();
+            }
+
+            obstacles.forEach((o) => {
+                if (o.type === 'homework') drawNotebook(o);
+                else if (o.type === 'dishes') drawDishes(o);
+                else if (o.type === 'sponge') drawSponge(o);
+                else if (o.type === 'brother') drawBrother(o);
+                else if (o.type === 'metalBall') drawMetalBall(o);
+            });
+
+            kickedBalls.forEach(drawSoccerBall);
+            powerups.forEach(drawPowerup);
+            drawPlayer();
+
+            particles.forEach((pt) => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 1.6));
+                drawPixelRect(pt.x, pt.y, pt.size, pt.size, pt.color);
+                ctx.restore();
+            });
+
+            floatingTexts.forEach((ft) => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+                ctx.font = '12px "Press Start 2P", monospace';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText(ft.text, Math.round(ft.x) + 2, Math.round(ft.y) + 2);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000 || 0.016));
+            lastTime = now;
+
+            update(dt);
+            render(dt);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        loadHighScore();
+        initClouds();
+        resizeCanvas();
+        player.y = groundY - player.h;
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
